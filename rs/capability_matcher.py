@@ -26,6 +26,10 @@ class CapabilityMatcher:
 
         Section 5.5: Action names use exact string matching (case-sensitive)
         """
+        # Validate the requested action format first
+        if not CapabilityMatcher.validate_action_format(requested_action):
+            return None
+
         for capability in capabilities:
             action = capability.get("action")
             if action == requested_action:

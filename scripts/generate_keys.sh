@@ -1,7 +1,9 @@
 #!/bin/bash
 # Generate keys for AAP Authorization Server
 
-KEYS_DIR="../keys"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+IMPL_DIR="$(dirname "$SCRIPT_DIR")"
+KEYS_DIR="$IMPL_DIR/keys"
 mkdir -p "$KEYS_DIR"
 
 echo "Generating ES256 (ECDSA P-256) key pair for AS..."

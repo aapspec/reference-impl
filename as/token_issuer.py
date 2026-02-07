@@ -213,7 +213,7 @@ class TokenIssuer:
                 parent_token,
                 public_key,
                 algorithms=[self.algorithm, "RS256"],  # Support both ES256 and RS256
-                audience=jwt.api_jwt.get_unverified_claims(parent_token).get("aud"),
+                audience=jwt.decode(parent_token, options={"verify_signature": False}).get("aud"),
                 options={"verify_exp": True},
             )
         except jwt.InvalidTokenError as e:

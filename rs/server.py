@@ -18,7 +18,9 @@ app = Flask(__name__)
 # Configuration
 RS_AUDIENCE = os.getenv("AAP_RS_AUDIENCE", "https://api.example.com")
 TRUSTED_ISSUERS = os.getenv("AAP_TRUSTED_ISSUERS", "https://as.example.com").split(",")
-PUBLIC_KEY_PATH = os.getenv("AAP_PUBLIC_KEY_PATH", "../keys/as_public_key.pem")
+_IMPL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_default_pubkey = os.path.join(_IMPL_DIR, "keys", "as_public_key.pem")
+PUBLIC_KEY_PATH = os.getenv("AAP_PUBLIC_KEY_PATH", _default_pubkey)
 
 # Load AS public key
 if not os.path.exists(PUBLIC_KEY_PATH):
@@ -268,7 +270,8 @@ def run_server():
     print(f"Audience: {RS_AUDIENCE}")
     print(f"Trusted Issuers: {TRUSTED_ISSUERS}")
     print(f"Listening on {host}:{port}")
-    app.run(host=host, port=port, debug=True)
+    debug = os.getenv("AAP_DEBUG", "false").lower() == "true"
+    app.run(host=host, port=port, debug=debug)
 
 
 if __name__ == "__main__":

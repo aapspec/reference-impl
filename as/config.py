@@ -6,6 +6,15 @@ import os
 from typing import Dict, Any
 
 
+def _resolve_path(path: str) -> str:
+    """Resolve a path relative to the reference-impl directory."""
+    if os.path.isabs(path):
+        return path
+    # Find the reference-impl root directory
+    impl_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return os.path.join(impl_dir, path)
+
+
 class ASConfig:
     """Configuration for Authorization Server"""
 
@@ -25,16 +34,16 @@ class ASConfig:
 
         # Signing configuration
         self.signing_algorithm = os.getenv("AAP_SIGNING_ALGORITHM", "ES256")
-        self.private_key_path = os.getenv(
+        self.private_key_path = _resolve_path(os.getenv(
             "AAP_PRIVATE_KEY_PATH", "keys/as_private_key.pem"
-        )
-        self.public_key_path = os.getenv(
+        ))
+        self.public_key_path = _resolve_path(os.getenv(
             "AAP_PUBLIC_KEY_PATH", "keys/as_public_key.pem"
-        )
+        ))
         self.key_id = os.getenv("AAP_KEY_ID", "aap-as-key-1")
 
         # Policy configuration
-        self.policy_path = os.getenv("AAP_POLICY_PATH", "policies")
+        self.policy_path = _resolve_path(os.getenv("AAP_POLICY_PATH", "policies"))
         self.default_max_delegation_depth = int(
             os.getenv("AAP_DEFAULT_MAX_DELEGATION_DEPTH", "2")
         )

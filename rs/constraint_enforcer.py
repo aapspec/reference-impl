@@ -28,6 +28,7 @@ class ConstraintEnforcer:
         """Initialize constraint enforcer"""
         # In-memory rate limiting state (production should use Redis or similar)
         self.hourly_counters: Dict[str, Dict[int, int]] = defaultdict(dict)
+        self.daily_counters: Dict[str, Dict[int, int]] = defaultdict(dict)
         self.minute_counters: Dict[str, Dict[int, int]] = defaultdict(dict)
         self.request_timestamps: Dict[str, list] = defaultdict(list)
 
@@ -97,6 +98,31 @@ class ConstraintEnforcer:
             for hour_bucket in list(self.hourly_counters[hour_key].keys()):
                 if hour_bucket < current_hour - 1:
                     del self.hourly_counters[hour_key][hour_bucket]
+
+        # max_requests_per_day: Fixed daily window, resets at 00:00 UTC
+        if "max_requests_per_day" in constraints:
+            max_per_day = constraints["max_requests_per_day"]
+            current_day = now // 86400  # Day bucket
+
+            day_key = token_jti
+            if day_key not in self.daily_counters:
+                self.daily_counters[day_key] = {}
+
+            count = self.daily_counters[day_key].get(current_day, 0)
+
+            if count >= max_per_day:
+                raise ConstraintViolationError(
+                    "max_requests_per_day",
+                    "Daily rate limit exceeded for this capability",
+                    http_status=429,
+                )
+
+            self.daily_counters[day_key][current_day] = count + 1
+
+            # Clean up old day buckets
+            for day_bucket in list(self.daily_counters[day_key].keys()):
+                if day_bucket < current_day - 1:
+                    del self.daily_counters[day_key][day_bucket]
 
         # max_requests_per_minute: Sliding 60-second window
         if "max_requests_per_minute" in constraints:

@@ -8,43 +8,41 @@ Reference implementation of the Agent Authorization Profile (AAP) protocol.
 ## Overview
 
 This is the reference implementation of AAP, providing:
-- **Authorization Server (AS)**: Issues AAP tokens
-- **Resource Server (RS)**: Validates and enforces AAP tokens
-- **Agent Client**: Example agent that requests and uses tokens
-- **Validation Library**: Token validation and constraint enforcement
+- **Authorization Server (AS)**: Issues AAP tokens with agent, task, and capability claims
+- **Resource Server (RS)**: Validates AAP tokens and enforces constraints
 
 ## Architecture
 
 ```
 reference-impl/
-├── as/                   # Authorization Server
-│   ├── server.py         # Main AS server
-│   ├── token_issuer.py   # Token generation
-│   └── config.py         # AS configuration
-├── rs/                   # Resource Server
-│   ├── server.py         # Main RS server
-│   ├── validator.py      # Token validation
-│   └── enforcer.py       # Constraint enforcement
-├── agent/                # Example agent client
-│   ├── client.py         # Token request client
-│   └── actions.py        # Agent capabilities
-├── lib/                  # Shared libraries
-│   ├── validation.py     # Token validation
-│   ├── schemas.py        # JSON Schema validation
-│   └── constraints.py    # Constraint enforcement
-├── tests/                # Test suite
-│   ├── test_as.py
-│   ├── test_rs.py
-│   └── test_validation.py
-├── scripts/              # Utility scripts
-│   ├── generate_keys.sh  # Generate signing keys
-│   └── run_demo.sh       # Run demo scenario
-├── examples/             # Example scenarios
-│   ├── research_agent/   # Research agent example
-│   └── delegated_tool/   # Delegation example
-└── docs/                 # Implementation docs
-    ├── setup.md
-    └── api.md
+├── as/                         # Authorization Server
+│   ├── __init__.py
+│   ├── __main__.py             # Entry point: python3 -m as
+│   ├── server.py               # Flask HTTP server
+│   ├── token_issuer.py         # Token generation & exchange
+│   ├── policy_engine.py        # Policy evaluation
+│   └── config.py               # Configuration
+├── rs/                         # Resource Server
+│   ├── __init__.py
+│   ├── __main__.py             # Entry point: python3 -m rs
+│   ├── server.py               # Flask HTTP server
+│   ├── validator.py            # Token validation
+│   ├── capability_matcher.py   # Action matching
+│   └── constraint_enforcer.py  # Constraint enforcement
+├── policies/                   # Operator policy definitions
+│   └── org-acme-corp.json      # Example policy
+├── keys/                       # Signing keys (generated)
+├── tests/                      # Test suite
+│   ├── conftest.py             # Shared fixtures
+│   ├── test_token_issuance.py  # AS token issuance
+│   ├── test_token_exchange.py  # Delegation via token exchange
+│   ├── test_validation.py      # RS token validation
+│   ├── test_constraints.py     # Constraint enforcement
+│   ├── test_capability_matcher.py  # Action matching
+│   └── test_integration.py     # End-to-end tests
+├── scripts/
+│   └── generate_keys.sh        # Generate ES256 signing keys
+└── requirements.txt            # Python dependencies
 ```
 
 ## Quick Start
@@ -58,8 +56,6 @@ reference-impl/
 ### Installation
 
 ```bash
-# Clone repository
-git clone https://github.com/aapspec/reference-impl.git
 cd reference-impl
 
 # Install dependencies
@@ -73,15 +69,15 @@ bash scripts/generate_keys.sh
 
 **Authorization Server:**
 ```bash
-cd as
-python server.py
+cd reference-impl
+python3 -m as
 # Runs on http://localhost:8080
 ```
 
 **Resource Server:**
 ```bash
-cd rs
-python server.py
+cd reference-impl
+python3 -m rs
 # Runs on http://localhost:8081
 ```
 
@@ -89,137 +85,97 @@ python server.py
 
 ```bash
 curl -X POST http://localhost:8080/token \
-  -H "Content-Type: application/json" \
-  -d '{
-    "grant_type": "client_credentials",
-    "client_id": "agent-01",
-    "client_secret": "secret",
-    "agent": {
-      "id": "agent-01",
-      "type": "llm-autonomous",
-      "operator": "org:example"
-    },
-    "task": {
-      "id": "task-001",
-      "purpose": "research_climate_data"
-    },
-    "capabilities": ["search.web"]
-  }'
+  -d "grant_type=client_credentials" \
+  -d "client_id=agent-01" \
+  -d "client_secret=secret" \
+  -d "operator=org:acme-corp" \
+  -d "task_id=task-1" \
+  -d "task_purpose=research" \
+  -d "capabilities=search.web" \
+  -d "audience=https://api.example.com"
 ```
 
 ### Use the Token
 
 ```bash
-# Call protected resource
-curl -X GET http://localhost:8081/api/search \
-  -H "Authorization: Bearer <token>"
+# Use token at Resource Server
+curl -H "Authorization: Bearer <token>" \
+  "http://localhost:8081/api/search?q=test&url=https://example.org/data"
+```
+
+### Verify JWKS
+
+```bash
+curl http://localhost:8080/.well-known/jwks.json
 ```
 
 ## Features
 
 ### Authorization Server
-
-- ✅ Token issuance with AAP claims
-- ✅ Multiple signing algorithms (HS256, RS256, ES256)
-- ✅ Client authentication
-- ✅ Template-based token generation
-- ✅ Delegation support
+- Token issuance with AAP claims (agent, task, capabilities, delegation, oversight, audit)
+- ES256 (ECDSA P-256) signing
+- JWKS endpoint with real public key export
+- OAuth 2.0 metadata endpoint (RFC 8414)
+- Token Exchange for delegation (RFC 8693)
+- Policy-based capability evaluation
+- Privilege reduction (50% per delegation level)
+- Domain narrowing during delegation
 
 ### Resource Server
+- JWT validation (signature, expiration, audience, issuer)
+- Agent identity validation
+- Task binding validation
+- Delegation chain validation (depth + chain length)
+- Capability matching with ABNF format validation
+- Constraint enforcement:
+  - Rate limits (per-minute, per-hour, per-day)
+  - Domain allowlist/blocklist with DNS suffix matching
+  - Time windows (ISO 8601)
+  - HTTP method restrictions
+  - Request size limits
+- Human oversight enforcement
 
-- ✅ Token validation (signature, expiration, audience)
-- ✅ Constraint enforcement (rate limits, domains, time windows)
-- ✅ Capability verification
-- ✅ Delegation chain validation
-- ✅ Audit logging
+## Running Tests
 
-### Validation Library
+```bash
+cd reference-impl
 
-- ✅ JSON Schema validation against AAP schemas
-- ✅ Constraint checking
-- ✅ Delegation depth verification
-- ✅ Time window enforcement
-- ✅ Rate limit tracking
+# Run all tests
+pytest tests/ -v
+
+# Run with coverage
+pytest tests/ --cov=as --cov=rs --tb=short
+
+# Run specific test file
+pytest tests/test_integration.py -v
+```
 
 ## Configuration
 
-### Authorization Server (`as/config.yaml`)
+### Environment Variables
 
-```yaml
-server:
-  host: 0.0.0.0
-  port: 8080
-
-signing:
-  algorithm: HS256
-  key_file: keys/signing_key.pem
-
-tokens:
-  default_ttl: 3600  # 1 hour
-  max_ttl: 86400     # 24 hours
-```
-
-### Resource Server (`rs/config.yaml`)
-
-```yaml
-server:
-  host: 0.0.0.0
-  port: 8081
-
-validation:
-  verify_signature: true
-  enforce_constraints: true
-  check_delegation: true
-
-rate_limiting:
-  enabled: true
-  storage: redis
-```
-
-## Examples
-
-See `examples/` directory for complete scenarios:
-
-- **Research Agent**: Agent with web search capability
-- **Delegated Tool**: Agent delegating to specialized tool
-- **CMS Agent**: Content management with oversight
-- **Time-Constrained**: Backup agent with time windows
-
-## Testing
-
-```bash
-# Run all tests
-pytest tests/
-
-# Run specific test suite
-pytest tests/test_validation.py
-
-# Run with coverage
-pytest --cov=. tests/
-```
-
-## Development Status
-
-- [x] Core token validation
-- [x] Basic constraint enforcement
-- [ ] Complete delegation support
-- [ ] Redis rate limiting backend
-- [ ] PostgreSQL audit log backend
-- [ ] Docker deployment
-- [ ] Kubernetes manifests
-- [ ] Load testing results
-
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for development guidelines.
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `AAP_ISSUER` | `https://as.example.com` | AS issuer identifier |
+| `AAP_AS_PORT` | `8080` | AS listen port |
+| `AAP_AS_HOST` | `0.0.0.0` | AS listen host |
+| `AAP_DEFAULT_TOKEN_LIFETIME` | `3600` | Token lifetime (seconds) |
+| `AAP_SIGNING_ALGORITHM` | `ES256` | JWT signing algorithm |
+| `AAP_PRIVATE_KEY_PATH` | `keys/as_private_key.pem` | Path to private key |
+| `AAP_PUBLIC_KEY_PATH` | `keys/as_public_key.pem` | Path to public key |
+| `AAP_KEY_ID` | `aap-as-key-1` | Key ID for JWKS |
+| `AAP_POLICY_PATH` | `policies` | Path to policy directory |
+| `AAP_RS_PORT` | `8081` | RS listen port |
+| `AAP_RS_AUDIENCE` | `https://api.example.com` | RS audience identifier |
+| `AAP_TRUSTED_ISSUERS` | `https://as.example.com` | Comma-separated trusted issuers |
+| `AAP_DEBUG` | `false` | Enable Flask debug mode |
 
 ## Links
 
-- 📖 [AAP Specification](https://github.com/aapspec/spec)
-- 📋 [JSON Schemas](https://github.com/aapspec/schemas)
-- 🧪 [Test Vectors](https://github.com/aapspec/test-vectors)
-- 🌐 [Website](https://aap-protocol.org)
+- [AAP Specification](../spec/)
+- [Draft Improvements](../spec/DRAFT_IMPROVEMENTS.md)
+- [Test Vectors](../website/public/test-vectors/)
 
 ## License
 
-Apache License 2.0 - See [LICENSE](LICENSE)
+Apache License 2.0

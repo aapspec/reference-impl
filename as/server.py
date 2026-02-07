@@ -23,18 +23,22 @@ policy_engine = PolicyEngine(config.policy_path)
 private_key_path = config.private_key_path
 public_key_path = config.public_key_path
 
-if not os.path.exists(private_key_path):
-    raise FileNotFoundError(
-        f"Private key not found at {private_key_path}. "
-        "Generate keys using: openssl ecparam -genkey -name prime256v1 -noout -out as_private_key.pem"
-    )
 
-with open(private_key_path, "rb") as f:
-    private_key = f.read()
+def _load_keys():
+    """Load signing keys, raising FileNotFoundError if missing."""
+    if not os.path.exists(private_key_path):
+        raise FileNotFoundError(
+            f"Private key not found at {private_key_path}. "
+            "Generate keys using: bash scripts/generate_keys.sh"
+        )
 
-with open(public_key_path, "rb") as f:
-    public_key = f.read()
+    with open(private_key_path, "rb") as f:
+        priv = f.read()
+    with open(public_key_path, "rb") as f:
+        pub = f.read()
+    return priv, pub
 
+private_key, public_key = _load_keys()
 token_issuer = TokenIssuer(policy_engine, private_key, config.signing_algorithm)
 
 
@@ -77,9 +81,42 @@ def metadata():
 @app.route("/.well-known/jwks.json")
 def jwks():
     """JSON Web Key Set (JWKS) endpoint"""
-    # TODO: Implement proper JWKS with public key
-    # For now, return empty set (requires cryptography library to export public key in JWK format)
-    return jsonify({"keys": []})
+    from cryptography.hazmat.primitives.serialization import load_pem_public_key
+    from cryptography.hazmat.primitives.asymmetric.ec import EllipticCurvePublicKey
+    import base64
+
+    key = load_pem_public_key(public_key)
+
+    if isinstance(key, EllipticCurvePublicKey):
+        numbers = key.public_numbers()
+        # P-256 coordinates are 32 bytes each
+        x_bytes = numbers.x.to_bytes(32, byteorder="big")
+        y_bytes = numbers.y.to_bytes(32, byteorder="big")
+        jwk = {
+            "kty": "EC",
+            "crv": "P-256",
+            "x": base64.urlsafe_b64encode(x_bytes).rstrip(b"=").decode(),
+            "y": base64.urlsafe_b64encode(y_bytes).rstrip(b"=").decode(),
+            "kid": config.key_id,
+            "use": "sig",
+            "alg": "ES256",
+        }
+    else:
+        # RSA fallback
+        from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey
+        numbers = key.public_numbers()
+        n_bytes = numbers.n.to_bytes((numbers.n.bit_length() + 7) // 8, byteorder="big")
+        e_bytes = numbers.e.to_bytes((numbers.e.bit_length() + 7) // 8, byteorder="big")
+        jwk = {
+            "kty": "RSA",
+            "n": base64.urlsafe_b64encode(n_bytes).rstrip(b"=").decode(),
+            "e": base64.urlsafe_b64encode(e_bytes).rstrip(b"=").decode(),
+            "kid": config.key_id,
+            "use": "sig",
+            "alg": "RS256",
+        }
+
+    return jsonify({"keys": [jwk]})
 
 
 @app.route("/token", methods=["POST"])
@@ -303,7 +340,8 @@ def run_server():
     print(f"Listening on {config.host}:{config.port}")
     print(f"Token endpoint: /token")
     print(f"JWKS endpoint: /.well-known/jwks.json")
-    app.run(host=config.host, port=config.port, debug=True)
+    debug = os.getenv("AAP_DEBUG", "false").lower() == "true"
+    app.run(host=config.host, port=config.port, debug=debug)
 
 
 if __name__ == "__main__":

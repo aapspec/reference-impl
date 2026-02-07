@@ -189,6 +189,20 @@ class PolicyEngine:
                     1, int(original * reduction_factor)
                 )
 
+            if "max_requests_per_day" in reduced_constraints:
+                original = reduced_constraints["max_requests_per_day"]
+                reduced_constraints["max_requests_per_day"] = max(
+                    1, int(original * reduction_factor)
+                )
+
+            # Narrow domain allowlist for delegation (remove less-trusted domains)
+            if "domains_allowed" in reduced_constraints and delegation_depth > 0:
+                domains = reduced_constraints["domains_allowed"]
+                # Keep only the first ceil(len/2) domains per depth level
+                # This implements progressive domain narrowing
+                keep_count = max(1, len(domains) // (2 ** delegation_depth))
+                reduced_constraints["domains_allowed"] = domains[:keep_count]
+
             # Reduce max_depth (prevent infinite delegation chains)
             if "max_depth" in reduced_constraints:
                 reduced_constraints["max_depth"] = max(
